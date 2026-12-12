@@ -251,6 +251,8 @@ nav a.on{color:var(--red)}nav a.on svg{stroke:var(--red)}
 <h3>Categorias de entrada</h3><div class="ce" id="cfgin"></div><form class="add" data-k="in"><input class="txt" placeholder="Nova categoria" maxlength="20"><button>Adicionar</button></form>
 <h3>Backup</h3><div class="row"><button class="ghost" id="bkexp">Baixar backup</button><button class="ghost" id="bkimpb">Importar backup</button></div><input type="file" id="bkfile" accept=".json,application/json" style="display:none">
 <p class="note">Guarda uma cópia de tudo num arquivo. Para importar, escolhe um arquivo de backup do My Day.</p>
+<h3>Segurança</h3><button class="ghost" id="lockbtn" style="width:100%">Ativar bloqueio com Face ID</button>
+<p class="note" id="locknote">Pede Face ID (ou a senha do celular) sempre que abrires o app. Vale só para este aparelho.</p>
 <h3>Conta</h3><p class="note" id="acct" style="margin:0 0 8px"></p><form class="add" id="pwf"><input class="txt" id="pwn" type="password" autocomplete="new-password" placeholder="Nova senha (6+ caracteres)" minlength="6"><button>Trocar</button></form>
 <button class="ghost" id="logout" style="width:100%;margin-top:10px">Sair da conta</button>
 <h3>Restaurar</h3><button class="ghost" id="cfgreset" style="width:100%">Voltar cores, nome e categorias ao padrão</button>
@@ -266,6 +268,12 @@ nav a.on{color:var(--red)}nav a.on svg{stroke:var(--red)}
 <div class="login" id="login"><form class="bx" id="lgf"><h2>My Day</h2><p>Acesso só para convidados. Entra com o e-mail e a senha que recebeste.</p>
 <input id="lge" type="email" autocomplete="email" placeholder="E-mail" required><input id="lgp" type="password" autocomplete="current-password" placeholder="Senha (mínimo 6 caracteres)" minlength="6" required>
 <button class="b1" id="lgin">Entrar</button><button type="button" class="b2" id="lgnew" style="display:none">Criar conta</button><div class="er" id="lger"></div></form></div>
+<div class="login" id="lock" style="z-index:40;text-align:center"><div class="bx">
+<svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" style="margin-bottom:12px"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M7 21H5a2 2 0 0 1-2-2v-2M17 21h2a2 2 0 0 0 2-2v-2M9 9v1M15 9v1M12 9v4h-1M9 16s1 1 3 1 3-1 3-1"/></svg>
+<h2>My Day bloqueado</h2><p>Use o Face ID para ver teus dados.</p>
+<button class="b1" id="unlock">Desbloquear com Face ID</button>
+<input id="lkpw" type="password" autocomplete="current-password" placeholder="Ou digite a senha da conta" style="margin-top:18px"><button class="b2" id="lkpwb">Entrar com a senha</button>
+<div class="er" id="lker"></div></div></div>
 <div class="toast" id="toast"><span id="tmsg"></span><button id="tundo">Desfazer</button></div>
 
 <script src="config.js"></script>
@@ -722,9 +730,35 @@ $('#lgnew').addEventListener('click',async()=>{const email=$('#lge').value.trim(
   lgErr('Criando conta…');const {data,error}=await SB.auth.signUp({email,password});
   if(error){lgErr(trad(error.message));return}
   if(data.session){lgErr('');start(data.session)}else lgErr('Conta criada. Confirme o e-mail e depois toque em Entrar.')});
-$('#logout').addEventListener('click',async()=>{if(SB)await SB.auth.signOut();UID=null;col=null;try{localStorage.removeItem(LK);localStorage.removeItem(PK)}catch(x){}location.reload()});
+$('#logout').addEventListener('click',async()=>{if(SB)await SB.auth.signOut();UID=null;col=null;try{localStorage.removeItem(LK);localStorage.removeItem(PK);localStorage.removeItem(LOCKK)}catch(x){}location.reload()});
 $('#pwf').addEventListener('submit',async e=>{e.preventDefault();const p=$('#pwn').value;if(p.length<6){toast('A senha precisa ter 6+ caracteres');return}
   if(!SB||!UID){toast('Entra na conta primeiro');return}const {error}=await SB.auth.updateUser({password:p});toast(error?'Não deu para trocar a senha':'Senha trocada');if(!error)$('#pwn').value=''});
+/* ---- bloqueio com Face ID (WebAuthn, só neste aparelho) ---- */
+const LOCKK='myday.lock',b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const lockId=()=>{try{return localStorage.getItem(LOCKK)}catch(x){return null}};
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+let hiddenAt=0;
+function drawLockBtn(){const on=!!lockId();$('#lockbtn').textContent=on?'Desativar bloqueio com Face ID':'Ativar bloqueio com Face ID'}
+async function canBio(){try{return !!(window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())}catch(x){return false}}
+function showLock(){if(!lockId())return;$('#lock').classList.add('on');$('#lker').textContent='';$('#lkpw').value=''}
+async function tryUnlock(auto){const id=lockId();if(!id){$('#lock').classList.remove('on');return}
+  try{await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:unb64(id)}],userVerification:'required',timeout:60000}});$('#lock').classList.remove('on')}
+  catch(e){if(auto!==true)$('#lker').textContent='Não deu certo. Toque para tentar de novo ou use a senha.'}}
+$('#unlock').addEventListener('click',()=>tryUnlock(false));
+$('#lkpwb').addEventListener('click',async()=>{const pw=$('#lkpw').value;if(!pw){$('#lker').textContent='Digite a senha.';return}
+  if(!SB||!window.__email){$('#lker').textContent='Sem conexão para conferir a senha.';return}
+  $('#lker').textContent='Conferindo…';const {error}=await SB.auth.signInWithPassword({email:window.__email,password:pw});
+  if(error){$('#lker').textContent='Senha incorreta.';return}$('#lock').classList.remove('on')});
+$('#lockbtn').addEventListener('click',async()=>{
+  if(lockId()){try{localStorage.removeItem(LOCKK)}catch(x){}drawLockBtn();toast('Bloqueio desativado');return}
+  if(!await canBio()){toast('Este aparelho ou navegador não tem Face ID disponível para o app');return}
+  try{const c=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:'My Day',id:location.hostname},
+      user:{id:rnd(16),name:window.__email||'myday',displayName:'My Day'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000,attestation:'none'}});
+    localStorage.setItem(LOCKK,b64(c.rawId));drawLockBtn();toast('Bloqueio com Face ID ativado')}
+  catch(e){toast('Não foi possível ativar o Face ID')}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')hiddenAt=Date.now();else if(lockId()&&hiddenAt&&Date.now()-hiddenAt>60000)showLock()});
+drawLockBtn();if(lockId()){showLock();tryUnlock(true)}
 /* ---- backup ---- */
 $('#bkexp').addEventListener('click',()=>{const b=new Blob([JSON.stringify({app:'myday',v:1,data:{tx:S.tx,fix:S.fix,inv:S.inv,meta:S.meta,cfg:S.cfg}},null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='myday-backup-'+today()+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)});
