@@ -1,11 +1,1 @@
-{"data":"2026-12-08","cdi":13.65,
- "idx":{"ibovAno":4.0,"ifixAno":-2.23,"ref":"Ibovespa até 08/12, IFIX até nov"},
- "cotas":{
-  "IVVB11":{"p":471.22,"c":"ETF","s":"Exterior (S&P 500)","p12":0,"ult":0,"pg":""},
-  "BBAS3":{"p":15.73,"c":"Ação","s":"Bancos","p12":0.56,"ult":0.07,"pg":""},
-  "SAPR11":{"p":35.39,"c":"Ação","s":"Saneamento","p12":0.5524,"ult":0,"pg":""},
-  "BTLG11":{"p":96.95,"c":"FII","s":"Logística","p12":9.54,"ult":0.80,"pg":""},
-  "MXRF11":{"p":8.76,"c":"FII","s":"Papel (recebíveis)","p12":1.185,"ult":0.095,"pg":"2026-12-14"},
-  "GARE11":{"p":7.99,"c":"FII","s":"Híbrido","p12":0.996,"ult":0.083,"pg":"2026-12-07"},
-  "RZTR11":{"p":68.35,"c":"FII","s":"Agro (terras)","p12":11.35,"ult":0.85,"pg":"2026-11-09"}},
- "hist":[{"d":"2026-12-08","q":{"IVVB11":471.22,"BBAS3":15.73,"SAPR11":35.39,"BTLG11":96.95,"MXRF11":8.76,"GARE11":7.99,"RZTR11":68.35}}]}
+{"data": "2026-12-08", "cdi": 13.65, "idx": {"ibovAno": 4.0, "ifixAno": -2.23, "ref": "Ibovespa até 08/12, IFIX até nov"}, "cotas": {"IVVB11": {"p": 471.22, "c": "ETF", "s": "Exterior (S&P 500)", "p12": 0, "ult": 0, "pg": ""}, "BBAS3": {"p": 15.73, "c": "Ação", "s": "Bancos", "p12": 0.56, "ult": 0.07, "pg": ""}, "SAPR11": {"p": 35.39, "c": "Ação", "s": "Saneamento", "p12": 0.5524, "ult": 0, "pg": ""}, "BTLG11": {"p": 96.95, "c": "FII", "s": "Logística", "p12": 9.54, "ult": 0.8, "pg": ""}, "MXRF11": {"p": 8.76, "c": "FII", "s": "Papel (recebíveis)", "p12": 1.185, "ult": 0.095, "pg": "2026-12-14"}, "GARE11": {"p": 7.99, "c": "FII", "s": "Híbrido", "p12": 0.996, "ult": 0.083, "pg": "2026-12-07"}, "RZTR11": {"p": 68.35, "c": "FII", "s": "Agro (terras)", "p12": 11.35, "ult": 0.85, "pg": "2026-11-09"}}, "hist": [{"d": "2026-12-08", "q": {"IVVB11": 471.22, "BBAS3": 15.73, "SAPR11": 35.39, "BTLG11": 96.95, "MXRF11": 8.76, "GARE11": 7.99, "RZTR11": 68.35}}], "ipca": 4.82, "ipcaRef": "IPCA 12 meses até nov/2026"}

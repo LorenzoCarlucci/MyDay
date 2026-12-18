@@ -186,11 +186,15 @@ h2{font-size:15px;font-weight:600;margin:0 0 10px;color:var(--mut)}
 <div class="seg" id="iseg" style="margin:0 0 12px"><button data-ia="it" data-ix="rf" class="on">Renda fixa</button><button data-ia="it" data-ix="rv">Bolsa</button><button data-ia="it" data-ix="ot">+ Outro</button></div>
 <form class="fx" id="invf">
 <div class="w" id="rfbox" style="display:contents">
-<div class="tick w" style="margin:0"><button type="button" class="chip" data-ia="pre" data-ix="Caixinha">Caixinha</button><button type="button" class="chip" data-ia="pre" data-ix="CDB">CDB</button><button type="button" class="chip" data-ia="pre" data-ix="Tesouro Selic">Tesouro Selic</button><button type="button" class="chip" data-ia="pre" data-ix="LCI/LCA">LCI/LCA</button></div>
+<div class="tick w" style="margin:0"><button type="button" class="chip" data-ia="pre" data-ix="Caixinha">Caixinha</button><button type="button" class="chip" data-ia="pre" data-ix="CDB">CDB</button><button type="button" class="chip" data-ia="pre" data-ix="Tesouro Selic">Tesouro Selic</button><button type="button" class="chip" data-ia="pre" data-ix="LCI/LCA">LCI/LCA</button><button type="button" class="chip" data-ia="pre" data-ix="Tesouro IPCA+">Tesouro IPCA+</button><button type="button" class="chip" data-ia="pre" data-ix="Tesouro Prefixado">Tesouro Prefixado</button><button type="button" class="chip" data-ia="pre" data-ix="Debênture">Debênture</button></div>
+<div class="tg w" id="rfmode" style="display:grid;margin:0"><button type="button" data-ia="rfm" data-ix="novo" class="on">Aplicação nova</button><button type="button" data-ia="rfm" data-ix="acum">Já tenho</button></div>
 <input class="txt w" id="rfn" placeholder="Nome (ex.: Caixinha Nubank)" maxlength="40">
+<label class="w mut" style="font-size:13px">Como rende<select class="txt" id="rfi" style="margin-top:4px"><option value="cdi">Pós-fixado: % do CDI</option><option value="ipca">Inflação: IPCA + taxa</option><option value="pre">Prefixado: taxa fixa ao ano</option></select></label>
 <input class="txt" id="rfv" placeholder="Valor aplicado" inputmode="decimal">
 <input class="txt" id="rfp" placeholder="% do CDI (ex.: 100)" inputmode="decimal">
-<label class="w mut" style="font-size:13px">Data da aplicação<input class="txt" id="rfd" type="date" style="margin-top:4px"></label>
+<input class="txt w" id="rfa" placeholder="Total aplicado (opcional)" inputmode="decimal" style="display:none">
+<label class="w mut" style="font-size:13px" id="rfdl">Data da aplicação<input class="txt" id="rfd" type="date" style="margin-top:4px"></label>
+<p class="note w" id="rfnote" style="margin:0;display:none">Coloca o saldo que o banco mostra hoje e, se souberes, o total que aplicaste ao longo do tempo. Daqui para frente o app calcula o rendimento sozinho, sem precisar lançar aplicação por aplicação.</p>
 </div>
 <div class="w" id="otbox" style="display:none"><div class="fx">
 <div class="tick w" style="margin:0"><button type="button" class="chip" data-ia="otc" data-ix="Fundo">Fundo</button><button type="button" class="chip" data-ia="otc" data-ix="Previdência">Previdência</button><button type="button" class="chip" data-ia="otc" data-ix="Cripto">Cripto</button><button type="button" class="chip" data-ia="otc" data-ix="Tesouro IPCA+">Tesouro IPCA+</button><button type="button" class="chip" data-ia="otc" data-ix="Outro">Outro</button></div>
@@ -427,14 +431,17 @@ function pName(p){return p.t==='rv'?p.ticker:p.nome}
 const cdi=()=>(S.mkt&&+S.mkt.cdi)||13.65;
 const entre=(a,b)=>{const [y,m,d]=a.split('-').map(Number),[Y,M,D]=b.split('-').map(Number);return Math.round((new Date(Y,M-1,D)-new Date(y,m-1,d))/864e5)};
 const movsOf=p=>p.movs&&p.movs.length?p.movs:[{data:p.desde||today(),valor:+p.base||0}];
-const fatRF=(p,n)=>Math.pow(1+(Math.pow(1+cdi()/100,1/252)-1)*(p.pct||100)/100,Math.max(0,n)*252/365);
+const ipca=()=>(S.mkt&&+S.mkt.ipca)||4.82;
+const fatRF=(p,n)=>{n=Math.max(0,n);const ix=p.idx||'cdi';if(ix==='ipca')return Math.pow((1+ipca()/100)*(1+(+p.taxa||0)/100),n/365);if(ix==='pre')return Math.pow(1+(+p.taxa||0)/100,n/365);return Math.pow(1+(Math.pow(1+cdi()/100,1/252)-1)*(p.pct||100)/100,n*252/365)};
+const rateLbl=p=>{const ix=p.idx||'cdi';return ix==='ipca'?`IPCA + ${nf(+p.taxa||0)}%`:ix==='pre'?`${nf(+p.taxa||0)}% a.a. prefixado`:`${nf(p.pct||100)}% do CDI`};
+const idxGrp=p=>({ipca:'Renda fixa · IPCA+',pre:'Renda fixa · Prefixado'})[p.idx]||'Renda fixa · CDI';
 function estRF(p,at){at=at||today();return movsOf(p).filter(m=>m.data<=at).reduce((s,m)=>s+m.valor*fatRF(p,entre(m.data,at)),0)}
 function otBase(p,at){const mk=(p.marks||[]).filter(m=>m.data<=at).sort((a,b)=>a.data.localeCompare(b.data)).pop();return (mk?[{data:mk.data,valor:mk.saldo}]:[]).concat(movsOf(p).filter(m=>m.data<=at&&(!mk||m.data>mk.data)))}
 function estOT(p,at){at=at||today();const r=(+p.taxa||0)/100;return otBase(p,at).reduce((s,m)=>s+m.valor*Math.pow(1+r,entre(m.data,at)/365),0)}
 const lastMark=p=>(p.marks||[]).map(m=>m.data).sort().pop()||'';
 const aplRF=(p,at)=>movsOf(p).filter(m=>!at||m.data<=at).reduce((s,m)=>s+m.valor,0);
 const aliq=n=>n<=180?.225:n<=360?.2:n<=720?.175:.15;
-const irRF=p=>movsOf(p).reduce((s,m)=>{const n=entre(m.data,today());if(n<0)return s;const g=m.valor*(fatRF(p,n)-1);return s+Math.max(0,g)*aliq(n)},0);
+const irRF=p=>p.acum?Math.max(0,estRF(p)-custoOf(p))*.15:movsOf(p).reduce((s,m)=>{const n=entre(m.data,today());if(n<0)return s;const g=m.valor*(fatRF(p,n)-1);return s+Math.max(0,g)*aliq(n)},0);
 const fmtD=ds=>ds?ds.slice(8)+'/'+ds.slice(5,7):'';
 const fmtDY=ds=>ds?fmtD(ds)+'/'+ds.slice(2,4):'';
 const pc=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(1).replace('.',',')+'%';
@@ -451,12 +458,12 @@ function priceAt(p,d){const pts=opsOf(p).map(o=>[o.d,o.pr]);
   for(let i=1;i<pts.length;i++)if(d<=pts[i][0]){const [d0,v0]=pts[i-1],[d1,v1]=pts[i],s=entre(d0,d1);return s?v0+(v1-v0)*entre(d0,d)/s:v1}
   return pts[pts.length-1][1]}
 function valOf(p,at){if(p.t==='rf')return estRF(p,at);if(p.t==='ot')return estOT(p,at);const s=rvState(p,at);return s.q*(at&&at<today()?priceAt(p,at):cotOf(p))}
-function custoOf(p){if(p.t!=='rv')return aplRF(p,today());const s=rvState(p);return s.q*s.pm}
+function custoOf(p){if(p.t==='rf'&&p.aplicado)return r2(p.aplicado+movsOf(p).slice(1).filter(m=>m.data<=today()).reduce((s,m)=>s+m.valor,0));if(p.t!=='rv')return aplRF(p,today());const s=rvState(p);return s.q*s.pm}
 const resOf=p=>valOf(p)-custoOf(p);
 const clsOf=p=>p.t==='rf'?'Renda fixa':p.t==='ot'?(p.cat||'Outro'):(p.cls||MK(p.ticker).c||'Ação');
-const setOf=p=>p.t!=='rv'?clsOf(p):(MK(p.ticker).s||clsOf(p));
+const setOf=p=>p.t==='rf'?idxGrp(p):p.t!=='rv'?clsOf(p):(MK(p.ticker).s||clsOf(p));
 /* fluxos de dinheiro e comparação com CDI */
-function fluxos(){const f=[];for(const p of S.inv){if(p.t!=='rv')movsOf(p).forEach(m=>f.push({d:m.data,v:m.valor}));else opsOf(p).forEach(o=>f.push({d:o.d,v:(o.t==='c'?1:-1)*o.q*o.pr}))}return f.sort((a,b)=>a.d.localeCompare(b.d))}
+function fluxos(){const f=[];for(const p of S.inv){if(p.t!=='rv')movsOf(p).forEach((m,i)=>f.push({d:m.data,v:i===0&&p.t==='rf'&&p.aplicado?p.aplicado:m.valor}));else opsOf(p).forEach(o=>f.push({d:o.d,v:(o.t==='c'?1:-1)*o.q*o.pr}))}return f.sort((a,b)=>a.d.localeCompare(b.d))}
 const fatCDI=n=>Math.pow(1+cdi()/100,Math.max(0,n)/365);
 const cdiAt=(f,d)=>f.filter(x=>x.d<=d).reduce((s,x)=>s+x.v*fatCDI(entre(x.d,d)),0);
 const aportAt=(f,d)=>f.filter(x=>x.d<=d).reduce((s,x)=>s+x.v,0);
@@ -465,9 +472,9 @@ const patAt=d=>S.inv.reduce((s,p)=>s+valOf(p,d),0);
 function provInfo(p){if(p.t!=='rv')return null;const m=MK(p.ticker),q=rvState(p).q,p12=+m.p12||0,c=cotOf(p);return{q,p12,dy:c?p12/c*100:0,mes:q*p12/12,ult:+m.ult||0,pg:m.pg||'',c}}
 const recebido=(t,ano)=>S.tx.filter(x=>x.tipo==='in'&&x.cat==='Proventos'&&(!t||x.desc===t)&&(!ano||x.data.slice(0,4)===ano)).reduce((s,x)=>s+x.valor,0);
 const pvOf=p=>p.t==='rf'?rfMes(p):p.t==='rv'?provInfo(p).mes:0;
-const rfMes=p=>estRF(p)*(Math.pow(1+cdi()/100,1/12)-1)*(p.pct||100)/100;
+const rfMes=p=>estRF(p)*(fatRF(p,30.44)-1);
 
-let IT='rf',EDIT=null,OPEN=null,CLS='tipo',OTC='Fundo';
+let IT='rf',EDIT=null,OPEN=null,CLS='tipo',OTC='Fundo',RFM='novo';
 function drawInvestir(){
   const ps=[...S.inv].sort((a,b)=>valOf(b)-valOf(a)),tot=ps.reduce((s,p)=>s+valOf(p),0),res=ps.reduce((s,p)=>s+resOf(p),0);
   $('#itot').textContent=brl.format(tot);
@@ -482,7 +489,7 @@ function drawInvestir(){
   document.querySelectorAll('[data-ia="cls"]').forEach(b=>b.classList.toggle('on',b.dataset.ix===CLS));
   $('#icls').innerHTML=cs.map(([c,v])=>`<div class="bar"><div class="h"><span>${esc(c)}</span><span class="num">${brl.format(v)} <span class="mut">${tot?Math.round(v/tot*100):0}%</span></span></div><div class="t"><i style="width:${tot?v/tot*100:0}%"></i></div></div>`).join('');
   $('#ipos').innerHTML=has?ps.map(p=>{const v=valOf(p),rs=resOf(p),base=custoOf(p),pr=base?rs/base*100:0;
-    const sub=p.t==='rf'?`${nf(p.pct||100)}% do CDI · rende ${brl.format(v*(fatRF(p,1)-1))}/dia`:p.t==='ot'?(+p.taxa?`~${nf(p.taxa)}% a.a. estimado`:'sem rendimento estimado')+(lastMark(p)?` · saldo de ${fmtD(lastMark(p))}`:''):(s=>`${nf(s.q)} × ${brl.format(cotOf(p))} · PM ${brl.format(s.pm)}`)(rvState(p));
+    const sub=p.t==='rf'?`${rateLbl(p)} · rende ${brl.format(v*(fatRF(p,1)-1))}/dia`:p.t==='ot'?(+p.taxa?`~${nf(p.taxa)}% a.a. estimado`:'sem rendimento estimado')+(lastMark(p)?` · saldo de ${fmtD(lastMark(p))}`:''):(s=>`${nf(s.q)} × ${brl.format(cotOf(p))} · PM ${brl.format(s.pm)}`)(rvState(p));
     return `<div class="it pos${OPEN===p.id?' open':''}" data-ed="${esc(p.id)}" style="grid-template-columns:1fr auto auto"><div class="n"><div><b>${esc(pName(p))}</b> <span class="mut" style="font-size:13px">${esc(clsOf(p))}</span></div><small>${esc(sub)}</small></div><div class="v"><b class="num">${brl.format(v)}</b><div class="res num ${rs<0?'neg':'pos2'}">${rs>=0?'+':''}${brl.format(rs)} (${pc(pr)})</div></div><button class="x" data-deli="${esc(p.id)}" aria-label="Apagar">✕</button></div>${OPEN===p.id?detHTML(p):''}`}).join(''):'<div class="empty">Nenhum investimento cadastrado ainda. Use o formulário logo abaixo, em "Adicionar investimento", para cadastrar o primeiro.</div>';
   const cot=S.mkt&&S.mkt.cotas?Object.entries(S.mkt.cotas):[];
   $('#ticks').innerHTML=cot.map(([t,m])=>`<button type="button" class="chip" data-ia="tk" data-ix="${esc(t)}">${esc(t)} <span class="mut num">${brl.format(+m.p||0)}</span></button>`).join('');
@@ -539,7 +546,7 @@ function drawEvo(){if(evoRO){evoRO.disconnect();evoRO=null}const s=$('#evofig'),
 
 function debBtn(p){return p.deb||S.tx.some(t=>t.invId===p.id&&t.ini)?'':`<button class="ghost" data-ia="debit" data-ix="${esc(p.id)}">Descontar do saldo da conta</button>`}
 function detHTML(p){const st=(l,v,c)=>`<div>${l}<b class="num ${c||''}">${v}</b></div>`;let s;
-  if(p.t==='rf'){const v=estRF(p),a=aplRF(p,today()),ir=irRF(p),f=movsOf(p).map(m=>m.data).sort()[0];
+  if(p.t==='rf'){const v=estRF(p),a=custoOf(p),ir=irRF(p),f=movsOf(p).map(m=>m.data).sort()[0];
     s=st('Aplicado',brl.format(a))+st('Rendeu (bruto)','+'+brl.format(v-a),'in')+st('IR estimado','−'+brl.format(ir))+st('Líquido hoje',brl.format(v-ir),'in')+st('Rende por dia',brl.format(v*(fatRF(p,1)-1)))+st('Em 12 meses',brl.format(estRF(p,shiftD(today(),365))),'in');
     return `<div class="det"><div class="sts">${s}</div><div class="fig"><svg id="ifig" data-id="${esc(p.id)}" role="img" aria-label="Evolução do investimento"></svg></div><div class="leg"><span><i></i>até hoje</span><span><i class="pj"></i>projeção 12 meses</span><span>desde ${fmtDY(f)}</span></div>
     <div class="apt"><input class="txt num" id="apv" inputmode="decimal" placeholder="Valor"><input class="txt" id="apd" type="date" value="${today()}" aria-label="Data"><button class="ap1" data-ia="apt" data-ix="${esc(p.id)}">Aportar</button><button class="ap2" data-ia="rsg" data-ix="${esc(p.id)}">Resgatar</button></div>
@@ -582,19 +589,24 @@ function drawFig(){if(figRO){figRO.disconnect();figRO=null}const s=$('#ifig');if
 function drawIForm(){document.querySelectorAll('[data-ia="it"]').forEach(b=>b.classList.toggle('on',b.dataset.ix===IT));
   $('#rfbox').style.display=IT==='rf'?'contents':'none';$('#rvbox').style.display=IT==='rv'?'block':'none';$('#otbox').style.display=IT==='ot'?'block':'none';
   document.querySelectorAll('[data-ia="otc"]').forEach(b=>b.classList.toggle('on',b.dataset.ix===OTC));
-  $('#invdebl').style.display=EDIT?'none':'flex';$('#iftit').textContent=EDIT?'Editar investimento':'Adicionar investimento';$('#invbtn').textContent=EDIT?'Salvar alterações':'Adicionar';$('#invcancel').style.display=EDIT?'':'none'}
-function clearIForm(){EDIT=null;document.querySelectorAll('[data-ia="pre"]').forEach(x=>x.classList.remove('on'));['rfn','rfv','rfp','rfd','rvt','rvq','rvpm','rvd','rvcot','otn','otv','ott','otd','ots'].forEach(i=>$('#'+i).value='');drawIForm()}
+  $('#invdebl').style.display=EDIT||(IT==='rf'&&RFM==='acum')?'none':'flex';
+  const ac=RFM==='acum',ix=$('#rfi').value;document.querySelectorAll('[data-ia="rfm"]').forEach(b=>b.classList.toggle('on',b.dataset.ix===RFM));
+  $('#rfv').placeholder=ac?'Saldo hoje':'Valor aplicado';$('#rfa').style.display=ac?'':'none';$('#rfdl').style.display=ac?'none':'';$('#rfnote').style.display=ac?'':'none';
+  $('#rfp').placeholder=ix==='ipca'?'IPCA + (ex.: 6,5)':ix==='pre'?'% a.a. (ex.: 13)':'% do CDI';$('#iftit').textContent=EDIT?'Editar investimento':'Adicionar investimento';$('#invbtn').textContent=EDIT?'Salvar alterações':'Adicionar';$('#invcancel').style.display=EDIT?'':'none'}
+function clearIForm(){EDIT=null;RFM='novo';if($('#rfi'))$('#rfi').value='cdi';document.querySelectorAll('[data-ia="pre"]').forEach(x=>x.classList.remove('on'));['rfn','rfv','rfp','rfd','rfa','rvt','rvq','rvpm','rvd','rvcot','otn','otv','ott','otd','ots'].forEach(i=>$('#'+i).value='');drawIForm()}
 function editPos(id){const p=S.inv.find(x=>x.id===id);if(!p)return;EDIT=id;IT=p.t;
-  if(p.t==='rf'){const m=movsOf(p)[0];$('#rfn').value=p.nome;$('#rfv').value=nf(m.valor);$('#rfd').value=m.data;$('#rfp').value=nf(p.pct||100)}
+  if(p.t==='rf'){const m=movsOf(p)[0];RFM=p.acum?'acum':'novo';$('#rfn').value=p.nome;$('#rfi').value=p.idx||'cdi';$('#rfv').value=nf(p.acum?r2(estRF(p)):m.valor);$('#rfd').value=m.data;$('#rfp').value=nf((p.idx||'cdi')==='cdi'?(p.pct||100):(+p.taxa||0));$('#rfa').value=p.aplicado?nf(p.aplicado):''}
   else if(p.t==='ot'){const m=movsOf(p)[0];OTC=p.cat||'Outro';$('#otn').value=p.nome;$('#otv').value=nf(m.valor);$('#otd').value=m.data;$('#ott').value=p.taxa?nf(p.taxa):'';$('#ots').value=''}
   else{const o=opsOf(p)[0];$('#rvt').value=p.ticker;$('#rvc').value=clsOf(p);$('#rvq').value=nf(o.q);$('#rvpm').value=nf(o.pr);$('#rvd').value=o.d;$('#rvcot').value=p.cot?nf(p.cot):''}
   drawIForm();$('#invf').scrollIntoView({behavior:'smooth',block:'center'})}
 $('#invf').addEventListener('submit',e=>{e.preventDefault();let o;const old=EDIT&&S.inv.find(x=>x.id===EDIT);
-  if(IT==='rf'){const v=pnum($('#rfv').value),pct=pnum($('#rfp').value)||100,nome=$('#rfn').value.trim()||'Caixinha',dt=$('#rfd').value||today();
-    if(!(v>0)){toast('Informe o valor aplicado');return}
+  if(IT==='rf'){const v=pnum($('#rfv').value),rate=pnum($('#rfp').value),idx=$('#rfi').value,acum=RFM==='acum',nome=$('#rfn').value.trim()||'Caixinha',dt=acum?today():($('#rfd').value||today());
+    if(!(v>0)){toast(acum?'Informe o saldo atual':'Informe o valor aplicado');return}
+    if(idx!=='cdi'&&!(rate>=0)){toast('Informe a taxa ao ano');return}
     if(dt>today()){toast('A data não pode ser no futuro');return}
     const rest=old&&old.t==='rf'?movsOf(old).slice(1):[];
-    o={id:EDIT||uid(),t:'rf',nome,pct,movs:[{data:dt,valor:r2(v)}].concat(rest)}}
+    o={id:EDIT||uid(),t:'rf',nome,idx,movs:[{data:dt,valor:r2(v)}].concat(rest)};if(idx==='cdi')o.pct=rate>0?rate:100;else o.taxa=rate;
+    if(acum){const ap=pnum($('#rfa').value);o.acum=true;o.aplicado=ap>0?r2(ap):r2(v)}}
   else if(IT==='ot'){const v=pnum($('#otv').value),tx=pnum($('#ott').value),sd=pnum($('#ots').value),dt=$('#otd').value||today(),nome=$('#otn').value.trim()||OTC;
     if(!(v>0)){toast('Informe o valor aplicado');return}
     if(dt>today()){toast('A data não pode ser no futuro');return}
@@ -607,9 +619,11 @@ $('#invf').addEventListener('submit',e=>{e.preventDefault();let o;const old=EDIT
     o={id:EDIT||uid(),t:'rv',ticker:t,cls:$('#rvc').value,cot:c>0?r2(c):null,ops:[{d:dt,q,pr:r2(pr),t:'c'}].concat(rest)}}
   const ed=!!EDIT,ini=o.t==='rv'?r2(o.ops[0].q*o.ops[0].pr):o.movs[0].valor,d0=o.t==='rv'?o.ops[0].d:o.movs[0].data,lk=S.tx.find(t=>t.invId===o.id&&t.ini);
   if(ed){o.deb=old.deb;if(lk)put('tx',{...lk,valor:ini,data:d0,cat:pName(o)})}
-  else if($('#invdeb').checked){o.deb=true;put('tx',{id:uid(),tipo:'inv',valor:ini,cat:pName(o),desc:'Aplicação',data:d0,pag:'pix',parc:1,ts:Date.now(),invId:o.id,ini:1})}
+  else if($('#invdeb').checked&&!o.acum){o.deb=true;put('tx',{id:uid(),tipo:'inv',valor:ini,cat:pName(o),desc:'Aplicação',data:d0,pag:'pix',parc:1,ts:Date.now(),invId:o.id,ini:1})}
   OPEN=o.id;put('inv',o);clearIForm();$('#invdeb').checked=true;toast(ed?'Atualizado':'Investimento adicionado'+(!ed&&o.deb?' e descontado do saldo':''))});
 $('#invcancel').addEventListener('click',clearIForm);
+['rfd','rvd','otd'].forEach(i=>$('#'+i).addEventListener('change',e=>{if(EDIT)return;const v=e.target.value;$('#invdeb').checked=!v||v>=today().slice(0,7)+'-01'}));
+$('#rfi').addEventListener('change',()=>{const ix=$('#rfi').value;$('#rfp').value=ix==='cdi'?'100':'';drawIForm()});
 $('#v-investir').addEventListener('click',e=>{const b=e.target.closest('[data-ia]');
   if(!b){if(e.target.closest('button,input,select,label'))return;const r=e.target.closest('[data-ed]');if(r){OPEN=OPEN===r.dataset.ed?null:r.dataset.ed;drawInvestir()}return}
   const a=b.dataset.ia,x=b.dataset.ix,p=S.inv.find(z=>z.id===x);
@@ -618,7 +632,8 @@ $('#v-investir').addEventListener('click',e=>{const b=e.target.closest('[data-ia
   else if(a==='otc'){OTC=x;drawIForm();$('#otn').focus()}
   else if(a==='mark'&&p){const v=r2(pnum($('#mkv').value));if(!(v>=0)||$('#mkv').value===''){toast('Digite o saldo atual');return}
     put('inv',{...p,marks:(p.marks||[]).filter(m=>m.data!==today()).concat({data:today(),saldo:v})});toast('Saldo atualizado',()=>put('inv',p))}
-  else if(a==='pre'){$('#rfn').value=x;document.querySelectorAll('[data-ia="pre"]').forEach(y=>y.classList.toggle('on',y===b));if(!$('#rfp').value)$('#rfp').value='100';$('#rfv').focus()}
+  else if(a==='pre'){$('#rfn').value=x;document.querySelectorAll('[data-ia="pre"]').forEach(y=>y.classList.toggle('on',y===b));const ix=x==='Tesouro IPCA+'?'ipca':x==='Tesouro Prefixado'?'pre':x==='Debênture'?$('#rfi').value:'cdi';$('#rfi').value=ix;$('#rfp').value=ix==='cdi'?'100':'';drawIForm();$('#rfv').focus()}
+  else if(a==='rfm'){RFM=x;drawIForm()}
   else if(a==='tk'){IT='rv';$('#rvt').value=x;$('#rvc').value=MK(x).c||'Ação';drawIForm();$('#rvq').focus()}
   else if(a==='edit')editPos(x);
   else if(a==='debit'&&p){const ini=p.t==='rv'?r2(opsOf(p)[0].q*opsOf(p)[0].pr):movsOf(p)[0].valor,d0=p.t==='rv'?opsOf(p)[0].d:movsOf(p)[0].data,tx={id:uid(),tipo:'inv',valor:ini,cat:pName(p),desc:'Aplicação',data:d0,pag:'pix',parc:1,ts:Date.now(),invId:p.id,ini:1};
@@ -647,8 +662,9 @@ $('#v-investir').addEventListener('click',e=>{const b=e.target.closest('[data-ia
 const VIEWS=['lancar','mes','cartao','fixos','investir'];
 function drawHead(v){const ym=today().slice(0,7),mn=MF[+ym.slice(5)-1].toLowerCase(),it=itens(ym),si=sum(it.filter(x=>x.tipo==='in')),so=sum(it.filter(x=>x.tipo==='out')),sv=sum(it.filter(x=>x.tipo==='inv'));
   const sal=sum(it.filter(x=>x.tipo==='in'&&x.cat==='Salário'));let lab,val,a,b,go;
-  if(v==='lancar'){lab='Gastos de '+mn;val=so;a='↑ '+brl.format(si)+(sal&&sal!==si?' entrou ('+brl.format(sal)+' salário)':sal?' salário':' entrou');b='Sobra '+brl.format(si-so-sv);go='mes'}
-  else if(v==='mes'){lab='Saldo de '+mn;val=si-so-sv;a='↑ '+brl.format(si)+' entrou';b='↓ '+brl.format(so+sv)+' saiu'+(sv?' (com investimentos)':'');go='mes'}
+  const cy=sum(it.filter(x=>x.carry)),cyT=cy?' · '+(cy>=0?'+':'−')+brl.format(Math.abs(cy))+' do mês anterior':'';
+  if(v==='lancar'){lab='Saldo em conta';val=si-so-sv;a='↓ '+brl.format(so)+' de gastos em '+mn+(sv>0?' · '+brl.format(sv)+' investido':'');b='↑ '+brl.format(si-cy)+' entrou'+cyT;go='mes'}
+  else if(v==='mes'){lab='Saldo de '+mn;val=si-so-sv;a='↑ '+brl.format(si-cy)+' entrou'+cyT;b='↓ '+brl.format(so+sv)+' saiu'+(sv?' (com investimentos)':'');go='mes'}
   else if(v==='cartao'){const cs=cards(),sel=CV!=='all'&&cs.length>1?[cardOf(CV)]:cs,one=sel.length===1;
     val=sel.reduce((s,c)=>s+fatTot(curFat(c.id),c.id),0);const nx=sel.reduce((s,c)=>s+fatTot(addM(curFat(c.id),1),c.id),0);
     lab=one?(cs.length>1?sel[0].nome+' · fatura aberta':'Fatura aberta ('+ymShort(curFat(sel[0].id))+')'):'Faturas abertas ('+cs.length+' cartões)';a='Próxima '+brl.format(nx);b=one?'Fecha dia '+sel[0].fech:'';go='cartao'}
