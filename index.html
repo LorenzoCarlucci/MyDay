@@ -354,7 +354,7 @@ function itens(ym){const r=[];const f0=firstYM();
     if(t.tipo==='in'||t.tipo==='inv'){if(t.data.slice(0,7)===ym)r.push({...t,v:t.valor});continue}
     if(t.pag==='cred'){const f=fatYM(t.data,t.card),n=t.parc||1,cd=cardOf(t.card).id;for(let k=0;k<n;k++)if(addM(f,k)===ym)r.push({...t,v:r2(t.valor/n),pi:k+1,fat:1,card:cd})}
     else if(t.data.slice(0,7)===ym)r.push({...t,v:t.valor})}
-  for(const f of S.fix)if(!f.desde||f.desde<=ym){const ft=f.tipo||'out',cr=ft==='out'&&f.pag==='cred';r.push({...f,tipo:ft,fixo:1,v:f.valor,data:ym+'-'+pad(Math.min(f.dia||1,28)),fat:cr?1:0,card:cr?cardOf(f.card).id:null})}
+  for(const f of S.fix)if((!f.desde||f.desde<=ym)&&(!f.ate||ym<=f.ate)){const ft=f.tipo||'out',cr=ft==='out'&&f.pag==='cred';r.push({...f,tipo:ft,fixo:1,v:f.valor,data:ym+'-'+pad(Math.min(f.dia||1,28)),fat:cr?1:0,card:cr?cardOf(f.card).id:null})}
   return r.sort((a,b)=>b.data.localeCompare(a.data)||(b.ts||0)-(a.ts||0))}
 
 /* ---- lançar ---- */
@@ -436,15 +436,28 @@ $('#cardf').addEventListener('submit',e=>{e.preventDefault();const n=$('#cdn').v
 
 /* ---- fixos ---- */
 
-let FXT='out';
+let FXT='out',FXOPEN=null;
 function drawFixos(){const isIn=FXT==='in',lst=isIn?catsIn():catsOut(),fc=$('#fxc').value;$('#fxc').innerHTML=lst.map(c=>`<option>${esc(c)}</option>`).join('');$('#fxc').value=lst.includes(fc)?fc:(isIn?(lst.includes('Salário')?'Salário':lst[0]):(lst.includes('Casa')?'Casa':lst[0]));
   document.querySelectorAll('[data-fxt]').forEach(b=>b.classList.toggle('on',b.dataset.fxt===FXT));$('#fxd').placeholder=isIn?'Ex.: salário, estágio, aluguel recebido':'Ex.: aluguel, academia, Spotify';
   $('#fxp').style.display=isIn?'none':'';const cs=cards();$('#fxcard').innerHTML=cs.map(c=>`<option value="${esc(c.id)}">Cartão ${esc(c.nome)}</option>`).join('');$('#fxcard').style.display=!isIn&&$('#fxp').value==='cred'&&cs.length>1?'':'none';
-  const outs=S.fix.filter(f=>(f.tipo||'out')==='out'),ins=S.fix.filter(f=>f.tipo==='in');$('#fxtot').textContent=brl.format(outs.reduce((s,f)=>s+f.valor,0));$('#fxtotin').textContent=brl.format(ins.reduce((s,f)=>s+f.valor,0));
-  const row=f=>`<div class="it"><div class="d">dia<br>${f.dia||'–'}</div><div class="n"><div>${esc(f.desc)}</div><small>${esc(f.cat)}${f.tipo==='in'?'':' · '+(f.pag==='cred'?esc(cName(f.card)):'Débito/Pix')}</small></div><b class="num ${f.tipo==='in'?'in':''}">${f.tipo==='in'?'+':''}${brl.format(f.valor)}</b><button class="x" data-delf="${esc(f.id)}" aria-label="Apagar">✕</button></div>`;
+  const cm=today().slice(0,7),act=f=>!f.ate||f.ate>=cm,outs=S.fix.filter(f=>(f.tipo||'out')==='out'&&act(f)),ins=S.fix.filter(f=>f.tipo==='in'&&act(f)),ended=S.fix.filter(f=>!act(f));$('#fxtot').textContent=brl.format(outs.reduce((s,f)=>s+f.valor,0));$('#fxtotin').textContent=brl.format(ins.reduce((s,f)=>s+f.valor,0));
+  const per=f=>(f.desde?'desde '+ymShort(f.desde):'')+(f.ate?(f.ate>=cm?' · até '+ymShort(f.ate):' · encerrado em '+ymShort(f.ate)):'');
+  const row=f=>`<div class="it" data-fxopen="${esc(f.id)}" style="cursor:pointer"><div class="d">dia<br>${f.dia||'–'}</div><div class="n"><div>${esc(f.desc)}</div><small>${esc(f.cat)}${f.tipo==='in'?'':' · '+(f.pag==='cred'?esc(cName(f.card)):'Débito/Pix')} · ${esc(per(f))}</small></div><b class="num ${f.tipo==='in'?'in':''}">${f.tipo==='in'?'+':''}${brl.format(f.valor)}</b><span class="mut" style="font-size:18px;padding:0 6px">${FXOPEN===f.id?'▴':'▾'}</span></div>`+(FXOPEN===f.id?`<div class="apt" style="margin:6px 0 12px"><span class="lb">A partir de qual mês?</span><input class="txt w" type="month" id="fxm" value="${cm}" min="${f.desde||''}">
+    <input class="txt num" id="fxnv" inputmode="decimal" placeholder="Novo valor"><button class="ap1" data-fxact="valor" data-ix="${esc(f.id)}">Mudar valor</button>
+    <button class="ap2 w" data-fxact="fim" data-ix="${esc(f.id)}">Encerrar a partir desse mês</button>
+    <p class="note w" style="margin:0">Os meses anteriores continuam com o valor antigo. Para apagar de todos os meses (se cadastraste por engano), <button type="button" class="x" style="display:inline;min-height:0;min-width:0;padding:0;text-decoration:underline;color:var(--red)" data-delf="${esc(f.id)}">toque aqui</button>.</p></div>`:'');
   const so=a=>[...a].sort((x,y)=>(x.dia||0)-(y.dia||0)).map(row).join('');
   $('#fxlin').innerHTML=ins.length?so(ins):'<div class="empty">Cadastra teu salário aqui: ele entra sozinho todo mês e aparece na previsão.</div>';
-  $('#fxl').innerHTML=outs.length?so(outs):'<div class="empty">Cadastra aluguel, academia, assinaturas… Eles entram sozinhos todo mês.</div>'}
+  $('#fxl').innerHTML=(outs.length?so(outs):'<div class="empty">Cadastra aluguel, academia, assinaturas… Eles entram sozinhos todo mês.</div>')+(ended.length?`<details style="margin-top:10px"><summary class="mut" style="font-size:13px;cursor:pointer">Encerrados (${ended.length})</summary>${so(ended)}</details>`:'')}
+$('#v-fixos').addEventListener('click',e=>{const b=e.target.closest('[data-fxact]');
+  if(b){const f=S.fix.find(x=>x.id===b.dataset.ix);if(!f)return;const m=$('#fxm').value;if(!/^\d{4}-\d{2}$/.test(m)){toast('Escolhe o mês');return}
+    if(f.desde&&m<=f.desde&&b.dataset.fxact==='fim'){toast('Ele começou nesse mês. Para tirar de vez, use "toque aqui" para apagar.');return}
+    if(b.dataset.fxact==='fim'){const old={...f};put('fix',{...f,ate:addM(m,-1)});FXOPEN=null;toast('Encerrado a partir de '+ymShort(m),()=>put('fix',old));return}
+    const v=r2(pnum($('#fxnv').value));if(!(v>0)){toast('Digite o novo valor');$('#fxnv').focus();return}
+    if(f.desde&&m<=f.desde){const old={...f};put('fix',{...f,valor:v});FXOPEN=null;toast('Valor atualizado',()=>put('fix',old));return}
+    const old={...f},nw={...f,id:uid(),valor:v,desde:m};delete nw.ate;if(f.ate&&f.ate>=m)nw.ate=f.ate;put('fix',{...f,ate:addM(m,-1)});put('fix',nw);FXOPEN=null;
+    toast('Novo valor a partir de '+ymShort(m),()=>{del('fix',nw.id);put('fix',old)});return}
+  if(e.target.closest('button,input,select,summary,.apt'))return;const r=e.target.closest('[data-fxopen]');if(r){FXOPEN=FXOPEN===r.dataset.fxopen?null:r.dataset.fxopen;drawFixos()}});
 $('#fxtipo').addEventListener('click',e=>{const b=e.target.closest('[data-fxt]');if(!b)return;FXT=b.dataset.fxt;drawFixos()});
 $('#fxf').addEventListener('submit',e=>{e.preventDefault();const v=r2(parseFloat($('#fxv').value.replace(/\./g,'').replace(',','.')));
   if(!(v>0)){toast('Valor inválido');return}
@@ -721,7 +734,7 @@ function drawHead(v){const ym=today().slice(0,7),mn=MF[+ym.slice(5)-1].toLowerCa
   else if(v==='cartao'){const cs=cards(),sel=CV!=='all'&&cs.length>1?[cardOf(CV)]:cs,one=sel.length===1;
     val=sel.reduce((s,c)=>s+fatTot(curFat(c.id),c.id),0);const nx=sel.reduce((s,c)=>s+fatTot(addM(curFat(c.id),1),c.id),0);
     lab=one?(cs.length>1?sel[0].nome+' · fatura aberta':'Fatura aberta ('+ymShort(curFat(sel[0].id))+')'):'Faturas abertas ('+cs.length+' cartões)';a='Próxima '+brl.format(nx);b=one?'Fecha dia '+sel[0].fech:'';go='cartao'}
-  else if(v==='fixos'){const t=S.fix.filter(x=>(x.tipo||'out')==='out').reduce((s,x)=>s+x.valor,0),ti=S.fix.filter(x=>x.tipo==='in').reduce((s,x)=>s+x.valor,0);lab='Gastos fixos por mês';val=t;a='↑ '+brl.format(ti)+' de entradas fixas';b=ti?'Sobra fixa: '+brl.format(ti-t)+' ('+Math.round(t/ti*100)+'% comprometido)':'Cadastra teu salário em Entrada fixa';go='fixos'}
+  else if(v==='fixos'){const cm=today().slice(0,7),ac=x=>(!x.desde||x.desde<=cm)&&(!x.ate||x.ate>=cm),t=S.fix.filter(x=>(x.tipo||'out')==='out'&&ac(x)).reduce((s,x)=>s+x.valor,0),ti=S.fix.filter(x=>x.tipo==='in'&&ac(x)).reduce((s,x)=>s+x.valor,0);lab='Gastos fixos por mês';val=t;a='↑ '+brl.format(ti)+' de entradas fixas';b=ti?'Sobra fixa: '+brl.format(ti-t)+' ('+Math.round(t/ti*100)+'% comprometido)':'Cadastra teu salário em Entrada fixa';go='fixos'}
   else if(v==='futuro'){const ps=projMeses(12),lo=ps.reduce((a,p)=>p.fim<a.fim?p:a,ps[0]);lab='Previsto para o fim de '+mn;val=ps[0].fim;a='Em '+MF[+ps[5].m.slice(5)-1].toLowerCase()+': '+brl.format(ps[5].fim);b=lo.fim<0?'⚠ Fica negativo em '+ymShort(lo.m)+' ('+brl.format(lo.fim)+')':'Menor saldo previsto: '+brl.format(lo.fim)+' em '+ymShort(lo.m);go='futuro'}
   else{const tot=S.inv.reduce((s,p)=>s+valOf(p),0),cus=S.inv.reduce((s,p)=>s+custoOf(p),0),g=tot-cus,pv=S.inv.reduce((s,p)=>s+pvOf(p),0);
     lab='Carteira de investimentos';val=tot;a=(g>=0?'↑ +':'↓ ')+brl.format(g)+(cus?' ('+pc(g/cus*100)+')':'')+' de crescimento';b='Renda passiva ~'+brl.format(pv)+'/mês';go='investir'}
