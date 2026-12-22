@@ -69,6 +69,7 @@ input.txt[type=date]{-webkit-appearance:none;appearance:none;display:block;width
 <div class="seg" id="tipo"><button data-t="out" class="on">Gasto</button><button data-t="in">Entrada</button></div>
 <input class="amt" id="amt" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00" aria-label="Valor">
 <div class="chips" id="cats"></div>
+<form class="add" id="newcat" style="display:none;margin-top:8px"><input class="txt" id="newcatn" placeholder="Nome da nova categoria" maxlength="20" style="background:var(--card)"><button>Criar</button></form>
 <div id="pagbox"><div class="lbl">Como pagou</div><div class="chips" id="pags"></div>
 <div class="chips" id="cardpick" style="margin-top:10px;display:none"></div>
 <div class="row" id="parcbox" style="margin-top:10px;display:none"><span class="mut">Parcelas</span><div class="step"><button data-p="-1" aria-label="Menos">−</button><span id="parc">1x</span><button data-p="1" aria-label="Mais">+</button></div><span class="mut num" id="parcv"></span></div></div>
@@ -110,7 +111,7 @@ input.txt[type=date]{-webkit-appearance:none;appearance:none;display:block;width
 <div class="card"><h2>Meus cartões</h2><div class="tick" id="cardsel" style="margin:0"></div><div id="cardcfg"></div></div>
 <div class="card"><h2>Próximas faturas</h2><div id="fats"></div></div>
 <div class="card"><h2>Parcelamentos em andamento</h2><div id="parcs"></div></div>
-<div class="card"><h2>Adicionar cartão</h2><form class="fx" id="cardf"><input class="txt w" id="cdn" placeholder="Nome (ex.: Nubank, Inter, XP)" maxlength="20" required><input class="txt num" id="cdf" type="number" min="1" max="31" inputmode="numeric" placeholder="Dia do fechamento" required><button class="save" style="position:static;transform:none;width:100%;box-shadow:none;min-height:48px;font-size:16px">Adicionar</button></form>
+<div class="card"><h2>Adicionar cartão</h2><form class="fx" id="cardf"><input class="txt w" id="cdn" placeholder="Nome (ex.: Nubank, Inter, XP)" maxlength="20" required><label class="mut" style="font-size:13px">Próximo fechamento<input class="txt" id="cdf" type="date" required style="margin-top:4px"></label><button class="save" style="position:static;transform:none;width:100%;box-shadow:none;min-height:48px;font-size:16px">Adicionar</button></form>
 <p class="note">Na hora de lançar uma compra no crédito, tu escolhes em qual cartão foi.</p></div>
 </section>
 
@@ -315,10 +316,10 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const sum=a=>a.reduce((s,x)=>s+x.v,0);
 const r2=v=>Math.round(v*100)/100;
 
-const DEF_OUT=['Mercado','Comer fora','Transporte','Casa','Lazer','Saúde','Compras','Assinaturas','Estudos','Outros'];
+const DEF_OUT=['Mercado','Comer fora','Transporte','Casa','Lazer','Festas','Saúde','Compras','Assinaturas','Estudos','Outros'];
 const DEF_IN=['Salário','Saldo inicial','Freela','Proventos','Presente','Outros'];
 const UI=()=>S.cfg.ui||{};
-const catsOut=()=>UI().out&&UI().out.length?UI().out:DEF_OUT,catsIn=()=>UI().inn&&UI().inn.length?UI().inn:DEF_IN;
+const catsOut=()=>{const l=UI().out;if(!(l&&l.length))return DEF_OUT;return l.includes('Festas')||UI().noFestas?l:l.concat('Festas')},catsIn=()=>UI().inn&&UI().inn.length?UI().inn:DEF_IN;
 const PAGS=[['pix','Pix'],['deb','Débito'],['cred','Crédito'],['din','Dinheiro']];
 const PN=Object.fromEntries(PAGS);
 
@@ -368,7 +369,7 @@ function drawLancar(){
   document.querySelectorAll('#tipo button').forEach(b=>b.classList.toggle('on',b.dataset.t===E.tipo));
   const have=[...new Set(S.inv.map(pName))],PRE=['Caixinha','CDB','Tesouro Selic','LCI/LCA','Ações/FIIs'];
   const invCats=have.concat(PRE.filter(c=>!have.includes(c)));
-  $('#cats').innerHTML=(E.tipo==='in'?catsIn():E.tipo==='inv'?invCats:catsOut()).map(c=>`<button class="chip${E.cat===c?' on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+  $('#cats').innerHTML=(E.tipo==='in'?catsIn():E.tipo==='inv'?invCats:catsOut()).map(c=>`<button class="chip${E.cat===c?' on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')+(E.tipo==='inv'?'':'<button class="chip" data-newcat="1" aria-label="Nova categoria" style="font-weight:800">+ Nova</button>');
   $('#pagbox').style.display=E.tipo!=='out'?'none':'';
 
   $('#pags').innerHTML=PAGS.map(([k,n])=>`<button class="chip${E.pag===k?' on':''}" data-pg="${k}">${n}</button>`).join('');
@@ -418,20 +419,24 @@ function copiar(){const it=itens(VM);const L=[['Data','Descrição','Categoria',
 
 /* ---- cartão ---- */
 let CV='all';
+const dim=(y,m)=>new Date(y,m,0).getDate();
+function fechDate(ym,f){const [y,m]=ym.split('-').map(Number);return ym+'-'+pad(Math.min(+f||5,dim(y,m)))}
+function nextFech(f){const t=today(),d=fechDate(t.slice(0,7),f);return d>=t?d:fechDate(addM(t.slice(0,7),1),f)}
+const dmy=ds=>ds.slice(8)+'/'+ds.slice(5,7)+'/'+ds.slice(0,4);
 function curFat(cid){return fatYM(today(),cid)}
 function fatTot(m,cid){return sum(itens(m).filter(x=>x.fat&&(!cid||x.card===cid)))}
 function drawCartao(){const cs=cards();if(cs.length===1)CV=cs[0].id;else if(CV!=='all'&&!cs.some(c=>c.id===CV))CV='all';
   $('#cardsel').innerHTML=(cs.length>1?[['all','Todos']]:[]).concat(cs.map(c=>[c.id,c.nome])).map(([id,n])=>`<button class="chip${CV===id?' on':''}" data-cv="${esc(id)}">${esc(n)}</button>`).join('');
   const c=CV==='all'?null:cardOf(CV);
-  $('#cardcfg').innerHTML=c?`<div class="fx" style="margin-top:12px"><label class="mut" style="font-size:13px">Nome<input class="txt" id="cdname" value="${esc(c.nome)}" maxlength="20" style="margin-top:4px"></label><label class="mut" style="font-size:13px">Fecha todo dia<input class="txt num" id="cdfech" type="number" min="1" max="31" inputmode="numeric" value="${+c.fech||''}" style="margin-top:4px"></label></div><p class="note">Compras depois do fechamento vão para a fatura do mês seguinte.</p>${cs.length>1?`<button class="ghost" data-cdel="${esc(c.id)}" style="margin-top:10px">Remover este cartão</button>`:''}`:'<p class="note">Somando as faturas de todos os cartões. Toque num cartão para ver só ele e ajustar nome e fechamento.</p>';
+  $('#cardcfg').innerHTML=c?`<div class="fx" style="margin-top:12px"><label class="mut" style="font-size:13px">Nome<input class="txt" id="cdname" value="${esc(c.nome)}" maxlength="20" style="margin-top:4px"></label><label class="mut" style="font-size:13px">Próximo fechamento<input class="txt" id="cdfech" type="date" value="${nextFech(c.fech)}" style="margin-top:4px"></label></div><p class="note">Compras depois do fechamento vão para a fatura do mês seguinte.</p>${cs.length>1?`<button class="ghost" data-cdel="${esc(c.id)}" style="margin-top:10px">Remover este cartão</button>`:''}`:'<p class="note">Somando as faturas de todos os cartões. Toque num cartão para ver só ele e ajustar nome e fechamento.</p>';
   const cid=c?c.id:null,f0=c?curFat(c.id):cs.map(x=>curFat(x.id)).sort()[0],ms=[0,1,2,3,4,5].map(k=>addM(f0,k)),tot=ms.map(m=>fatTot(m,cid)),mx=Math.max(...tot,1);
-  $('#fats').innerHTML=ms.map((m,i)=>`<div class="fat${i===0?' now':''}"><span class="mut">${ymShort(m)}</span><div class="t"><i style="width:${tot[i]/mx*100}%"></i></div><b class="num">${brl.format(tot[i])}</b></div>`).join('')+`<p class="mut" style="font-size:13px;margin:6px 0 0">${c?'A primeira é a fatura aberta agora.':'Por mês de fatura, somando todos os cartões.'}</p>`;
+  $('#fats').innerHTML=ms.map((m,i)=>`<div class="fat${i===0?' now':''}"><span class="mut">${ymShort(m)}${c?`<small style="display:block;font-size:11px">fecha ${fechDate(m,c.fech).slice(8)}/${m.slice(5)}</small>`:""}</span><div class="t"><i style="width:${tot[i]/mx*100}%"></i></div><b class="num">${brl.format(tot[i])}</b></div>`).join('')+`<p class="mut" style="font-size:13px;margin:6px 0 0">${c?'A primeira é a fatura aberta agora.':'Por mês de fatura, somando todos os cartões.'}</p>`;
   const ativos=S.tx.filter(t=>t.pag==='cred'&&t.parc>1&&(!cid||cardOf(t.card).id===cid)).map(t=>{const f=fatYM(t.data,t.card),f0c=curFat(t.card);let pagas=0;for(let k=0;k<t.parc;k++)if(addM(f,k)<f0c)pagas++;return{t,rest:t.parc-pagas}}).filter(a=>a.rest>0);
   $('#parcs').innerHTML=ativos.length?ativos.map(({t,rest})=>`<div class="it" style="grid-template-columns:1fr auto"><div class="n"><div>${esc(t.desc||t.cat)}</div><small>${cs.length>1&&!cid?esc(cName(t.card))+' · ':''}faltam ${rest} de ${t.parc} · ${brl.format(r2(t.valor/t.parc))} por mês</small></div><b class="num">${brl.format(r2(t.valor/t.parc*rest))}</b></div>`).join(''):'<div class="empty">Nenhuma compra parcelada em aberto.</div>'}
 $('#v-cartao').addEventListener('change',e=>{const c=CV!=='all'&&cardOf(CV);if(!c)return;
   if(e.target.id==='cdname'){const n=e.target.value.trim();if(n)saveCards(cards().map(x=>x.id===c.id?{...x,nome:n}:x))}
-  if(e.target.id==='cdfech'){const n=Math.min(31,Math.max(1,parseInt(e.target.value)||5));saveCards(cards().map(x=>x.id===c.id?{...x,fech:n}:x))}});
-$('#cardf').addEventListener('submit',e=>{e.preventDefault();const n=$('#cdn').value.trim(),f=Math.min(31,Math.max(1,parseInt($('#cdf').value)||0));
+  if(e.target.id==='cdfech'){if(!e.target.value)return;const n=+e.target.value.slice(8);saveCards(cards().map(x=>x.id===c.id?{...x,fech:n}:x))}});
+$('#cardf').addEventListener('submit',e=>{e.preventDefault();const n=$('#cdn').value.trim(),f=$('#cdf').value?+$('#cdf').value.slice(8):0;
   if(!n||!f){toast('Preencha nome e dia de fechamento');return}const id=uid();saveCards(cards().concat({id,nome:n,fech:f}));CV=id;e.target.reset();drawCartao();toast('Cartão '+n+' adicionado')});
 
 /* ---- fixos ---- */
@@ -733,7 +738,7 @@ function drawHead(v){const ym=today().slice(0,7),mn=MF[+ym.slice(5)-1].toLowerCa
   else if(v==='mes'){lab='Saldo de '+mn;val=si-so-sv;a='↑ '+brl.format(si-cy)+' entrou'+cyT;b='↓ '+brl.format(so+sv)+' saiu'+(sv?' (com investimentos)':'');go='mes'}
   else if(v==='cartao'){const cs=cards(),sel=CV!=='all'&&cs.length>1?[cardOf(CV)]:cs,one=sel.length===1;
     val=sel.reduce((s,c)=>s+fatTot(curFat(c.id),c.id),0);const nx=sel.reduce((s,c)=>s+fatTot(addM(curFat(c.id),1),c.id),0);
-    lab=one?(cs.length>1?sel[0].nome+' · fatura aberta':'Fatura aberta ('+ymShort(curFat(sel[0].id))+')'):'Faturas abertas ('+cs.length+' cartões)';a='Próxima '+brl.format(nx);b=one?'Fecha dia '+sel[0].fech:'';go='cartao'}
+    lab=one?(cs.length>1?sel[0].nome+' · fatura aberta':'Fatura aberta ('+ymShort(curFat(sel[0].id))+')'):'Faturas abertas ('+cs.length+' cartões)';a='Próxima '+brl.format(nx);b=one?'Fecha em '+dmy(nextFech(sel[0].fech)):'';go='cartao'}
   else if(v==='fixos'){const cm=today().slice(0,7),ac=x=>(!x.desde||x.desde<=cm)&&(!x.ate||x.ate>=cm),t=S.fix.filter(x=>(x.tipo||'out')==='out'&&ac(x)).reduce((s,x)=>s+x.valor,0),ti=S.fix.filter(x=>x.tipo==='in'&&ac(x)).reduce((s,x)=>s+x.valor,0);lab='Gastos fixos por mês';val=t;a='↑ '+brl.format(ti)+' de entradas fixas';b=ti?'Sobra fixa: '+brl.format(ti-t)+' ('+Math.round(t/ti*100)+'% comprometido)':'Cadastra teu salário em Entrada fixa';go='fixos'}
   else if(v==='futuro'){const ps=projMeses(12),lo=ps.reduce((a,p)=>p.fim<a.fim?p:a,ps[0]);lab='Previsto para o fim de '+mn;val=ps[0].fim;a='Em '+MF[+ps[5].m.slice(5)-1].toLowerCase()+': '+brl.format(ps[5].fim);b=lo.fim<0?'⚠ Fica negativo em '+ymShort(lo.m)+' ('+brl.format(lo.fim)+')':'Menor saldo previsto: '+brl.format(lo.fim)+' em '+ymShort(lo.m);go='futuro'}
   else{const tot=S.inv.reduce((s,p)=>s+valOf(p),0),cus=S.inv.reduce((s,p)=>s+custoOf(p),0),g=tot-cus,pv=S.inv.reduce((s,p)=>s+pvOf(p),0);
@@ -756,7 +761,7 @@ $('#cfgx').addEventListener('click',()=>$('#cfgp').classList.remove('on'));
 $('#cfgp').addEventListener('click',e=>{if(e.target.id==='cfgp'){$('#cfgp').classList.remove('on');return}const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.cor)saveUI({cor:d.cor});
   else if(d.fundo)saveUI({fundo:d.fundo});
-  else if(d.rmcat){const l=(d.rmcat==='out'?catsOut():catsIn()).filter(c=>c!==d.v);if(!l.length){toast('Deixe pelo menos uma categoria');return}saveUI({[d.rmcat]:l})}});
+  else if(d.rmcat){const l=(d.rmcat==='out'?catsOut():catsIn()).filter(c=>c!==d.v);if(!l.length){toast('Deixe pelo menos uma categoria');return}saveUI(d.v==='Festas'&&d.rmcat==='out'?{out:l,noFestas:true}:{[d.rmcat]:l})}});
 $('#cfgnome').addEventListener('change',e=>saveUI({nome:e.target.value.trim()}));
 document.querySelectorAll('#cfgp .add').forEach(f=>f.addEventListener('submit',e=>{e.preventDefault();const i=f.querySelector('input'),v=i.value.trim();if(!v)return;
   const k=f.dataset.k==='out'?'out':'inn',l=k==='out'?catsOut():catsIn();if(l.some(c=>c.toLowerCase()===v.toLowerCase())){toast('Essa categoria já existe');return}saveUI({[k]:l.concat(v)});i.value=''}));
@@ -784,6 +789,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');
     armed=null;const k=d.del?'tx':d.delf?'fix':d.deli?'inv':'meta',id=d.del||d.delf||d.deli||d.delm,lk=k==='inv'?S.tx.filter(t=>t.invId===id):[];lk.forEach(t=>del('tx',t.id));const o=del(k,id);if(o)toast('Apagado',()=>{put(k,o);lk.forEach(t=>put('tx',t))})}});
 $('#dt').addEventListener('change',e=>{if(e.target.value){E.data=e.target.value;drawLancar()}});
 $('#save').addEventListener('click',salvar);
+document.addEventListener('click',e=>{if(e.target.closest('[data-newcat]')){const f=$('#newcat');f.style.display=f.style.display==='none'?'flex':'none';if(f.style.display==='flex')$('#newcatn').focus()}});
+$('#newcat').addEventListener('submit',e=>{e.preventDefault();const v=$('#newcatn').value.trim();if(!v)return;const isIn=E.tipo==='in',l=isIn?catsIn():catsOut();
+  const ex=l.find(c=>c.toLowerCase()===v.toLowerCase());if(!ex)saveUI(isIn?{inn:l.concat(v)}:{out:l.concat(v)});E.cat=ex||v;$('#newcatn').value='';$('#newcat').style.display='none';drawLancar();toast(ex?'Essa categoria já existe, selecionei ela':'Categoria '+v+' criada')});
 try{if(localStorage.getItem('meucaixa.hide')==='1')document.body.classList.add('hide')}catch(x){}
 $('#eye').addEventListener('click',()=>{const on=document.body.classList.toggle('hide');try{localStorage.setItem('meucaixa.hide',on?'1':'0')}catch(x){}});
 $('#mprev').addEventListener('click',()=>{VM=addM(VM,-1);drawMes()});$('#mnext').addEventListener('click',()=>{VM=addM(VM,1);drawMes()});
