@@ -102,7 +102,7 @@ input.txt[type=date]{-webkit-appearance:none;appearance:none;display:block;width
 <div class="trio" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div>Entrou<b class="num in" id="min"></b></div><div>Investiu<b class="num in" id="minv"></b></div><div>Sobra<b class="num" id="msal"></b></div></div>
 <p class="mut" style="font-size:13px;margin:12px 0 0">Compras no crédito contam no mês da fatura. Fixos entram sozinhos todo mês. Sobra = entrou − saiu − investiu.</p></div>
 <div class="card"><h2>Por categoria</h2><div id="mcats"></div></div>
-<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Lançamentos</h2><button class="ghost" id="copy">Copiar p/ Excel</button></div><div id="mlist"></div></div>
+<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Lançamentos</h2><button class="ghost" id="copy">Copiar p/ Excel</button></div><div class="chips" id="mfil" style="margin:4px 0 6px"></div><p class="note" id="mfiltot" style="margin:0 0 6px;display:none"></p><div id="mlist"></div></div>
 </section>
 
 <section class="view" id="v-cartao">
@@ -400,11 +400,16 @@ function salvar(){const v=+E.cents/100;
 
 /* ---- mês ---- */
 let VM=today().slice(0,7);
-function drawMes(){const it=itens(VM),out=it.filter(x=>x.tipo==='out'),inn=it.filter(x=>x.tipo==='in'),so=sum(out),si=sum(inn),sv=sum(it.filter(x=>x.tipo==='inv'));
+let MFIL='todos';
+function drawMes(){let it=itens(VM),out=it.filter(x=>x.tipo==='out'),inn=it.filter(x=>x.tipo==='in'),so=sum(out),si=sum(inn),sv=sum(it.filter(x=>x.tipo==='inv'));
   $('#mlab').textContent=ymLab(VM)+(VM>today().slice(0,7)?' · previsto':'');$('#minv').parentElement.style.display=sv?'':'none';$('#mout').textContent=brl.format(so);$('#min').textContent=brl.format(si);$('#minv').textContent=brl.format(sv);
   const sal=$('#msal'),sb=si-so-sv;sal.textContent=brl.format(sb);sal.className='num '+(sb<0?'out':'in');
   const by={};out.forEach(x=>by[x.cat]=(by[x.cat]||0)+x.v);const cs=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=Math.max(cs[0]?.[1]||1,sv);
   $('#mcats').innerHTML=cs.length?cs.map(([c,v])=>`<div class="bar"><div class="h"><span>${esc(c)}</span><span class="num">${brl.format(v)} <span class="mut">${so?Math.round(v/so*100):0}%</span></span></div><div class="t"><i style="width:${v/mx*100}%"></i></div></div>`).join('')+(sv>0?`<div class="bar"><div class="h"><span><b class="in">Investimentos</b></span><span class="num">${brl.format(sv)}</span></div><div class="t"><i style="width:${sv/mx*100}%;background:var(--teal)"></i></div></div>`:''):sv>0?`<div class="bar"><div class="h"><span><b class="in">Investimentos</b></span><span class="num">${brl.format(sv)}</span></div><div class="t"><i style="width:100%;background:var(--teal)"></i></div></div>`:'<div class="empty">Sem gastos neste mês.</div>';
+  const isCard=x=>x.pag==='cred'||x.fat,isPix=x=>x.tipo!=='in'&&!x.carry&&!isCard(x)&&(x.pag==='pix'||(x.fixo&&x.pag!=='cred'));
+  $('#mfil').innerHTML=[['todos','Todos'],['pix','Pix'],['cartao','Cartão']].map(([k,n])=>`<button class="chip${MFIL===k?' on':''}" data-mfil="${k}">${n}</button>`).join('');
+  const all=it;it=MFIL==='pix'?all.filter(isPix):MFIL==='cartao'?all.filter(x=>x.tipo!=='in'&&isCard(x)):all;
+  const ft=$('#mfiltot');if(MFIL==='todos')ft.style.display='none';else{const t=sum(it);ft.style.display='';ft.textContent=`${MFIL==='pix'?'Saídas no Pix':'Gastos no cartão'} em ${MF[+VM.slice(5)-1].toLowerCase()}: ${brl.format(t)} · ${it.length} lançamento${it.length===1?'':'s'}`}
   $('#mlist').innerHTML=it.length?it.map(x=>{const sub=[x.cat,x.carry?'automático':x.data>today()&&!x.fat?'previsto':x.fixo?'fixo':x.tipo==='in'?'entrada':x.tipo==='inv'?(x.v<0?'resgate, voltou para a conta':'investimento, saiu da conta'):pagName(x.pag,x.card),x.pi?'parcela '+x.pi+'/'+x.parc:''].filter(Boolean).join(' · ');
     const pos=x.tipo==='in'?x.v>=0:x.tipo==='inv'?x.v<0:false,sg=pos?'+':x.tipo==='out'?'':'−';
     return `<div class="it"><div class="d">${dLab(x.data)}</div><div class="n"><div>${esc(x.desc||x.cat)}</div><small>${esc(sub)}</small></div><b class="num ${pos?'in':''}">${sg}${brl.format(Math.abs(x.v))}</b>${x.fixo||x.carry?'<span></span>':`<button class="x" data-del="${esc(x.id)}" aria-label="Apagar">✕</button>`}</div>`}).join(''):'<div class="empty">Nenhum lançamento.</div>'}
@@ -770,6 +775,7 @@ try{if(localStorage.getItem('meucaixa.hide')==='1')document.body.classList.add('
 $('#eye').addEventListener('click',()=>{const on=document.body.classList.toggle('hide');try{localStorage.setItem('meucaixa.hide',on?'1':'0')}catch(x){}});
 $('#mprev').addEventListener('click',()=>{VM=addM(VM,-1);drawMes()});$('#mnext').addEventListener('click',()=>{VM=addM(VM,1);drawMes()});
 $('#copy').addEventListener('click',copiar);
+$('#mfil').addEventListener('click',e=>{const b=e.target.closest('[data-mfil]');if(b){MFIL=b.dataset.mfil;drawMes()}});
 $('#fxp').addEventListener('change',()=>{$('#fxcard').style.display=$('#fxp').value==='cred'&&cards().length>1?'':'none'});
 render();
 
